@@ -1,0 +1,32 @@
+name: Validate, build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Firmware and driver tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: pip install esphome
+      - name: Make a secrets.yaml with throwaway values
+        run: |
+          cat > secrets.yaml <<EOF
+          wifi_ssid: "ci-network"
+          wifi_password: "ci-password"
+          mellow_api_key: "$(openssl rand -base64 32)"
+          EOF
+      - name: Validate
+        run: esphome config mellow-presence-c6.yaml
+      - name: Build
+        run: esphome compile mellow-presence-c6.yaml
+      - name: Driver tests (64 checks against a model of the radar)
+        run: sh tools/ld2402_sim/build.sh

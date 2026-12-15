@@ -1,0 +1,6 @@
+# Store text files with LF line endings, whatever the contributor's settings.
+* text=auto
+
+# Windows batch files need Windows line endings, shell scripts need Unix ones.
+*.bat text eol=crlf
+*.sh text eol=lf

@@ -1,0 +1,18 @@
+# Your Wi-Fi password and keys. Never commit this file.
+secrets.yaml
+
+# ESPHome build output and firmware images
+.esphome/
+*.bin
+
+# Python
+__pycache__/
+
+# Test bench build output
+tools/ld2402_sim/harness.elf
+tools/ld2402_sim/harness.sym
+tools/ld2402_sim/results.json
+
+# Hi-Link's manual and text taken from it: their copyright, the README links to it
+docs/HLK-LD2402 User Manual.pdf
+docs/ld2402_protocol_extract.txt

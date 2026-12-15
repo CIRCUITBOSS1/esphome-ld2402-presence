@@ -1,0 +1,292 @@
+###############################################################################
+# MELLOW - HLK-LD2402 presence radar (24 GHz), with one-button calibration
+# File: common/mellow-ld2402.yaml
+#
+# A package: pull it into any ESPHome device that has two free pins, e.g.
+#   packages:
+#     radar: !include common/mellow-ld2402.yaml
+# and set radar_rx_pin / radar_tx_pin in that file's substitutions.
+#
+# WIRING (the radar's five pads: V  IO  G  T  R)
+#   V  -> 3V3        the radar is a 3.3 V part (3.0 to 3.6 V). NOT 5 V.
+#   G  -> GND
+#   T  -> radar_rx_pin   (the radar talks, the ESP32 listens)
+#   R  -> radar_tx_pin   (the ESP32 talks, the radar listens)
+#   IO -> not used
+#
+# WHAT SHOWS UP IN HOME ASSISTANT
+#   Presence            someone is in the room (moving or sitting still)
+#   Moving              someone is moving right now
+#   State               Clear / Moving / Still
+#   Distance            how far the person is, in metres
+#   Radar status        one line saying what the radar is doing and what to do next
+#   Detection range     how far the radar looks (0.7 to 10 m)
+#   Clear delay         how long after the last sign of someone the room counts as empty
+#   Calibrate (empty room)   press, walk out, wait: the radar learns the empty room
+#   Calibration sensitivity  how careful the next calibration is (High / Normal / Low)
+#   Diagnostics: signal strengths, radar firmware, radar problem, supply noise
+#
+# CALIBRATION, STEP BY STEP
+#   1 Press "Calibrate (empty room)".
+#   2 "Radar status" counts down 10 s: leave the room. (Press again to cancel.)
+#   3 It shows "Calibrating NN %". Stay out until it says "Calibration done".
+#   4 If it says something moved, a fan, curtain or person was moving: repeat.
+#   The result is stored inside the radar and survives power cuts.
+#
+# The driver is common/mellow_ld2402_core.h. It is tested against a model of the
+# radar in tools/ld2402_sim (run build.bat or build.sh there).
+###############################################################################
+
+substitutions:
+  radar_rx_pin: GPIO23             # <- radar pad T
+  radar_tx_pin: GPIO22             # -> radar pad R
+  radar_default_range: "6.0"       # metres
+  radar_default_clear_delay: "15"  # seconds
+
+esphome:
+  includes:
+    - common/mellow_ld2402_core.h
+    - common/mellow_ld2402.h
+
+uart:
+  - id: radar_uart
+    rx_pin: ${radar_rx_pin}
+    tx_pin: ${radar_tx_pin}
+    baud_rate: 115200
+    rx_buffer_size: 2048           # the radar sends about 1.5 kB a second
+
+globals:
+  - id: radar_calibrated           # remembers that this radar has learned its room
+    type: bool
+    restore_value: yes
+    initial_value: "false"
+
+script:
+  # Settings are written to flash a few seconds after the last change, so that
+  # pulling the power right after changing something does not lose it.
+  - id: radar_save
+    mode: restart
+    then:
+      - delay: 3s
+      - lambda: global_preferences->sync();
+
+binary_sensor:
+  - platform: template
+    id: radar_presence
+    name: "Presence"
+    device_class: occupancy
+  - platform: template
+    id: radar_moving
+    name: "Moving"
+    device_class: motion
+  - platform: template
+    id: radar_problem
+    name: "Radar problem"
+    device_class: problem
+    entity_category: diagnostic
+  - platform: template
+    id: radar_supply_noise
+    name: "Radar supply noise"
+    device_class: problem
+    entity_category: diagnostic
+
+sensor:
+  - platform: template
+    id: radar_distance
+    name: "Distance"
+    device_class: distance
+    unit_of_measurement: m
+    state_class: measurement
+    accuracy_decimals: 2
+    icon: mdi:arrow-expand-horizontal
+    update_interval: never
+  - platform: template
+    id: radar_motion_signal
+    name: "Motion signal"
+    unit_of_measurement: dB
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:run
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: radar_still_signal
+    name: "Still signal"
+    unit_of_measurement: dB
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:seat
+    entity_category: diagnostic
+    update_interval: never
+
+text_sensor:
+  - platform: template
+    id: radar_state
+    name: "State"
+    icon: mdi:account-eye
+    update_interval: never
+  - platform: template
+    id: radar_status
+    name: "Radar status"
+    icon: mdi:radar
+    update_interval: never
+  - platform: template
+    id: radar_firmware
+    name: "Radar firmware"
+    icon: mdi:chip
+    entity_category: diagnostic
+    update_interval: never
+
+number:
+  - platform: template
+    id: radar_range
+    name: "Detection range"
+    icon: mdi:signal-distance-variant
+    entity_category: config
+    unit_of_measurement: m
+    min_value: 0.7
+    max_value: 10
+    step: 0.1
+    mode: slider
+    optimistic: true
+    restore_value: true
+    initial_value: ${radar_default_range}
+    on_value:
+      - script.execute: radar_save
+  - platform: template
+    id: radar_clear_delay
+    name: "Clear delay"
+    icon: mdi:timer-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 600
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: ${radar_default_clear_delay}
+    on_value:
+      - script.execute: radar_save
+
+select:
+  # Used by the NEXT calibration. High notices smaller movements but is easier to
+  # fool (curtains, fans); Low is the other way round. Normal is the radar maker's
+  # own example values.
+  - platform: template
+    id: radar_sensitivity
+    name: "Calibration sensitivity"
+    icon: mdi:tune-variant
+    entity_category: config
+    options: ["High", "Normal", "Low"]
+    initial_option: "Normal"
+    optimistic: true
+    restore_value: true
+    on_value:
+      - script.execute: radar_save
+
+button:
+  - platform: template
+    id: radar_calibrate
+    name: "Calibrate (empty room)"
+    icon: mdi:radar
+    entity_category: config
+    on_press:
+      - lambda: mellow_ld2402::RADAR.press_calibrate(millis());
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using namespace mellow_ld2402;
+          const uint32_t now = millis();
+
+          // ---- wishes from Home Assistant go to the driver (it only acts on changes)
+          if (id(radar_range).has_state() && id(radar_clear_delay).has_state()) {
+            RADAR.set_basic((uint16_t) lroundf(id(radar_range).state * 10.0f),
+                            (uint16_t) lroundf(id(radar_clear_delay).state), now);
+          }
+          // factors of the radar's "automatic threshold": trigger, hold, small movements (times ten)
+          const size_t level = id(radar_sensitivity).active_index().value_or(1);
+          if (level == 0) {
+            RADAR.set_factors(20, 15, 20);
+          } else if (level == 2) {
+            RADAR.set_factors(45, 30, 45);
+          } else {
+            RADAR.set_factors(30, 20, 30);
+          }
+
+          loop(id(radar_uart), now);
+
+          // ---- things worth keeping
+          if (RADAR.calibration_finished) {
+            RADAR.calibration_finished = false;
+            if (RADAR.outcome == CAL_OK) id(radar_calibrated) = true;
+            ESP_LOGI("radar", "calibration finished: %s (gates with movement: 0x%04X)",
+                     RADAR.outcome == CAL_OK ? "good" : (RADAR.outcome == CAL_MOVEMENT ? "something moved" : "failed"),
+                     RADAR.outcome_gates);
+            id(radar_save).execute();
+          }
+          if (RADAR.settings_applied) {
+            RADAR.settings_applied = false;
+            ESP_LOGI("radar", "radar now has range %.1f m, clear delay %u s", RADAR.applied_distance_dm / 10.0f,
+                     (unsigned) RADAR.applied_delay_s);
+          }
+
+          // ---- state: sent only when it changes
+          static int shown_target = -1;
+          if ((int) RADAR.target != shown_target) {
+            shown_target = (int) RADAR.target;
+            id(radar_presence).publish_state(someone());
+            id(radar_moving).publish_state(RADAR.target == TARGET_MOVING);
+            id(radar_state).publish_state(state_text());
+          }
+
+          // ---- distance: at most once a second, and only if it moved by 3 cm
+          static int shown_distance = -2;
+          static uint32_t distance_ms = 0;
+          const int distance = someone() ? (int) RADAR.distance_cm : -1;
+          const bool appeared = (distance < 0) != (shown_distance < 0);
+          if (shown_distance == -2 || appeared ||
+              (distance >= 0 && abs(distance - shown_distance) >= 3 && now - distance_ms >= 1000)) {
+            shown_distance = distance;
+            distance_ms = now;
+            id(radar_distance).publish_state(distance < 0 ? NAN : distance / 100.0f);
+          }
+
+          // ---- the status line: looked at four times a second
+          static uint32_t status_ms = 0;
+          static std::string shown_status;
+          static std::string shown_firmware;
+          static int shown_problem = -1;
+          static int shown_power = 0;
+          if (now - status_ms >= 250) {
+            status_ms = now;
+            const std::string status = status_text(id(radar_calibrated), now);
+            if (status != shown_status) {
+              shown_status = status;
+              id(radar_status).publish_state(status);
+              ESP_LOGI("radar", "%s", status.c_str());
+            }
+            if (RADAR.firmware[0] != 0 && shown_firmware != RADAR.firmware) {
+              shown_firmware = RADAR.firmware;
+              id(radar_firmware).publish_state(shown_firmware);
+            }
+            const int problem = RADAR.phase == PHASE_NO_ANSWER ? 1 : 0;
+            if (problem != shown_problem) {
+              shown_problem = problem;
+              id(radar_problem).publish_state(problem == 1);
+            }
+            if (RADAR.power_state != 0 && RADAR.power_state != shown_power) {
+              shown_power = RADAR.power_state;
+              id(radar_supply_noise).publish_state(RADAR.power_state == 2);
+            }
+          }
+
+          // ---- signal strengths: every 5 s, for tuning
+          static uint32_t signal_ms = 0;
+          if (RADAR.engineering && now - signal_ms >= 5000) {
+            signal_ms = now;
+            id(radar_motion_signal).publish_state(decibels(RADAR.motion_peak));
+            id(radar_still_signal).publish_state(decibels(RADAR.still_peak));
+          }

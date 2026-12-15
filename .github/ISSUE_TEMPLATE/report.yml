@@ -1,0 +1,47 @@
+name: Report a result or a problem
+description: How the sensor behaved with your radar, good or bad
+body:
+  - type: markdown
+    attributes:
+      value: Results from real hardware help most. Please remove Wi-Fi passwords and API keys from anything you paste.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Works partly
+        - Does not work
+        - Does not build
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      placeholder: Seeed XIAO ESP32-C6
+    validations:
+      required: true
+  - type: input
+    id: radar
+    attributes:
+      label: Radar firmware
+      description: The "Radar firmware" entity in Home Assistant.
+  - type: input
+    id: esphome
+    attributes:
+      label: ESPHome version
+      placeholder: "2026.11.3"
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened?
+      description: Include what "Radar status" said.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The output of `esphome logs mellow-presence-c6.yaml` around the problem.
+      render: text
