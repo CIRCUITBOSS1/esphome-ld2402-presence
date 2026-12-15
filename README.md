@@ -15,7 +15,7 @@ A room presence sensor: an **ESP32-C6** and a Hi-Link **HLK-LD2402** 24 GHz rada
 whether they are moving, and how far away they are. One button teaches the radar the empty room.
 
 ESPHome has no built-in component for this radar, so the driver is written here: plain C++,
-non-blocking, and tested against a model of the radar built from the manufacturer's manual.
+non-blocking, tested against a model of the radar built from the manufacturer's manual, and on a real LD2402.
 
 ## Features
 - **Presence, movement and distance:** Presence (moving or still), Moving, State (Clear / Moving / Still) and Distance
@@ -30,8 +30,8 @@ non-blocking, and tested against a model of the radar built from the manufacture
 ## Status
 | | |
 |---|---|
-| Tested | The driver, against a model of the radar written from the manual: 64 checks on every push. The firmware builds with ESPHome 2026.11. |
-| Not tested yet | A real HLK-LD2402, and a printed case. Tried either? Please open an issue with your results. |
+| Tested | A real HLK-LD2402: it works. The driver also runs against a model of the radar written from the manual (64 checks on every push), and the firmware builds with ESPHome 2026.11. |
+| Not tested yet | A printed case. Printed one? Please open an issue with your results. |
 
 ## Hardware
 | Part | Notes |
@@ -180,10 +180,10 @@ esphome compile mellow-presence-c6.yaml   # once: this downloads the ESP32-C6 co
 sh tools/ld2402_sim/build.sh              # on Windows: tools\ld2402_sim\build.bat
 ```
 
-What that does **not** prove: that a real LD2402 behaves as its manual says.
+The simulator alone can't prove that a real LD2402 behaves as its manual says. That's what the test on a real radar is for, and it worked.
 
 ## Roadmap
-- [ ] First run on a real HLK-LD2402
+- [x] First run on a real HLK-LD2402
 - [x] Printable case
 - [ ] Test print and fit check of the case
 - [ ] Photos and a wiring picture
