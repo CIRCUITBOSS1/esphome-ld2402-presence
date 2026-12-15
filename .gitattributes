@@ -4,3 +4,9 @@
 # Windows batch files need Windows line endings, shell scripts need Unix ones.
 *.bat text eol=crlf
 *.sh text eol=lf
+
+# CAD files and pictures: keep the bytes exactly as exported.
+*.stl binary
+*.step -text
+*.FCStd binary
+*.png binary

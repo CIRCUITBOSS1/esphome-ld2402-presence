@@ -4,6 +4,12 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Made for ESPHome](https://img.shields.io/badge/made%20for-ESPHome-000000?logo=esphome)](https://esphome.io/)
 
+<p align="center">
+  <img src="enclosure/presence_shell_front.png" alt="Mellow Presence on its stand" width="45%">
+  <img src="enclosure/presence_shell_inside.png" alt="Inside the head: the radar behind the front wall, the ESP32-C6 Super Mini below the lid" width="45%">
+</p>
+<p align="center"><em>The printable case, rendered from the FreeCAD model. Right: lid off, radar (green) behind the front wall, ESP32-C6 Super Mini (blue).</em></p>
+
 A room presence sensor: an **ESP32-C6** and a Hi-Link **HLK-LD2402** 24 GHz radar, running
 **ESPHome**. It tells Home Assistant whether someone is in the room (also when they sit still),
 whether they are moving, and how far away they are. One button teaches the radar the empty room.
@@ -18,19 +24,21 @@ non-blocking, and tested against a model of the radar built from the manufacture
 - **Never blocks:** every command is sent and its answer awaited with a time limit (0.6 s, three tries) while everything else keeps running
 - **Diagnostics:** radar status in plain words, signal strengths, radar firmware, a "radar problem" alarm when it stops answering, supply noise from the radar's own self-test
 - **Reusable:** the radar is one package, `common/mellow-ld2402.yaml`, that can be pulled into any ESPHome device
+- **Printable case:** a small stand with a tilting head, for a shelf or a wall. STLs, STEP and the FreeCAD source are included.
 - **Tested in CI:** every push builds the firmware and runs 64 driver checks against the radar model
 
 ## Status
 | | |
 |---|---|
 | Tested | The driver, against a model of the radar written from the manual: 64 checks on every push. The firmware builds with ESPHome 2026.11. |
-| Not tested yet | A real HLK-LD2402. Tried it on one? Please open an issue with your results. |
+| Not tested yet | A real HLK-LD2402, and a printed case. Tried either? Please open an issue with your results. |
 
 ## Hardware
 | Part | Notes |
 |---|---|
-| ESP32-C6 board | ESP32-C6-DevKitC-1, Seeed XIAO ESP32-C6 or similar |
+| ESP32-C6 Super Mini | The case and the default pins are made for it. Other ESP32-C6 boards work with other pins (see below) but don't fit the case. |
 | Hi-Link HLK-LD2402 | 24 GHz radar. A 3.3 V part (3.0 to 3.6 V), **not 5 V** |
+| For the case | 2x M3 screw (16 and 18 mm) with nuts, see [Case](#case) |
 
 ### Wiring
 The radar has five pads: `V  IO  G  T  R`.
@@ -43,11 +51,41 @@ The radar has five pads: `V  IO  G  T  R`.
 | R | GPIO7 | the ESP32 talks, the radar listens |
 | IO | - | not used |
 
-These are the pins `mellow-presence-c6.yaml` uses. On a Seeed XIAO ESP32-C6, use GPIO23 (D5)
-for T and GPIO22 (D4) for R instead: change `radar_rx_pin` / `radar_tx_pin` at the top of the file.
+These are the pins `mellow-presence-c6.yaml` uses; on the Super Mini both are on the edge header.
+On a Seeed XIAO ESP32-C6, use GPIO23 (D5) for T and GPIO22 (D4) for R instead: change
+`radar_rx_pin` / `radar_tx_pin` at the top of the file.
 
-Mount it on a wall, 1.5 to 2 m up, facing the room, with nothing metal in front. Keep it away
-from fans and curtains where you can; a turning fan looks like movement to any radar.
+Put it 1.5 to 2 m up, facing the room, with nothing metal in front: on a shelf, or with the
+base screwed to a wall. Keep it away from fans and curtains where you can; a turning fan looks
+like movement to any radar.
+
+## Case
+A small stand designed in FreeCAD for the ESP32-C6 Super Mini and the HLK-LD2402. The radar
+stands behind a 1.2 mm front wall, the board lies under the lid with its USB-C port in an opening
+at the back, and the head tilts on an M3 hinge (12° up as drawn). The column turns on the base
+until its screw is tightened.
+
+| File | Part | How to print |
+|---|---|---|
+| `enclosure/presence_base.stl` | base, 60 mm across | as exported, flat side down |
+| `enclosure/presence_neck.stl` | column with the hinge fork, 61 mm tall | as exported, standing up; a brim helps |
+| `enclosure/presence_head.stl` | head, 25 x 25 x 35 mm with the lid on | on its front face (the end without the USB opening), with support under the hinge lug |
+| `enclosure/presence_lid.stl` | lid | as exported, outer face down |
+
+All four meshes are closed (watertight). `enclosure/MellowPresenceShell.FCStd` is the FreeCAD
+source and `enclosure/MellowPresenceShell_assembly.step` the assembled case for other CAD programs.
+
+- **Hardware:** an M3 x 16 mm screw and nut for the hinge, an M3 x 18 mm screw and nut for the base (16 to 20 mm fits). Two 4.2 mm holes, 40 mm apart, take screws to fix the base to a shelf or a wall.
+- **Filament:** plain PLA or PETG. The radar looks through the front wall, so no metal- or carbon-filled filament for the head.
+
+**Assembly**
+1. Slide an M3 nut into the slot near the foot of the column. Stand the column on the base and screw it on from below with the 18 mm screw; turn it to face the room before you tighten it.
+2. Push the radar into the ribs behind the front wall, antenna side facing the front.
+3. Wire it to the Super Mini (see [Wiring](#wiring)) and lay the board on its posts, USB-C port in the opening at the back. Press the lid on.
+4. Put an M3 nut into the hex pocket at the top of the column, slide the head's lug into the fork and fit the 16 mm screw. Tighten it until the head holds its tilt.
+
+The main sizes live in the `Params` spreadsheet of the FreeCAD file: radar and board size, wall
+thickness, fit clearance, tilt angle, screw and nut sizes. Change them there and the model follows.
 
 ## Quick start
 ```bash
@@ -119,6 +157,7 @@ While the radar is not answering, Presence reads "clear" and Radar problem turns
 | `common/mellow_ld2402_core.h` | the driver: plain C++, no ESP32 code in it |
 | `common/mellow_ld2402.h` | connects the driver to the ESPHome serial port |
 | `tools/ld2402_sim/` | the test bench |
+| `enclosure/` | the printable case: STLs, STEP, the FreeCAD source and renders |
 
 The driver never waits: every command to the radar is sent, and its answer awaited with a time
 limit (0.6 s, three tries), while everything else keeps running. Settings from Home Assistant
@@ -145,7 +184,8 @@ What that does **not** prove: that a real LD2402 behaves as its manual says.
 
 ## Roadmap
 - [ ] First run on a real HLK-LD2402
-- [ ] Printable case
+- [x] Printable case
+- [ ] Test print and fit check of the case
 - [ ] Photos and a wiring picture
 
 ## Contributing
